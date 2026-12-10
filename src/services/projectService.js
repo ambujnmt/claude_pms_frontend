@@ -57,7 +57,10 @@ const projectService = {
 
   /* `date` = DUE date (typed by the user).
      `received_date` is never typed: when the status is "received" we send the browser's local
-     "today" so the receipt day follows the office time-zone (the API falls back to its own date). */
+     "today" so the receipt day follows the office time-zone (the API falls back to its own date).
+     `receivedOn` ("today" | "due_date") = the answer to "Add this payment to the current billing cycle?":
+       today    -> received date = today (default)
+       due_date -> received date = the payment's due date */
   addPayment: async (projectId, data) => {
     const status = data.status || 'upcoming';
     const res = await api.post(`/projects/${projectId}/payments`, {
@@ -66,7 +69,7 @@ const projectService = {
       date:   data.date   || null,
       status,
       notes:  data.notes  || null,
-      ...(status === 'received' ? { received_date: localToday() } : {}),
+      ...(status === 'received' ? { received_date: localToday(), received_on: data.receivedOn || 'today' } : {}),
     });
     return res.data.data;
   },
@@ -78,7 +81,7 @@ const projectService = {
       date:   data.date   || null,
       status: data.status,
       notes:  data.notes  || null,
-      ...(data.status === 'received' ? { received_date: localToday() } : {}),
+      ...(data.status === 'received' ? { received_date: localToday(), received_on: data.receivedOn || 'today' } : {}),
     });
     return res.data?.data || null;          // carries the refreshed amountUsd + receivedDate
   },

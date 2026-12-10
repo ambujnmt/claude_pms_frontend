@@ -1,5 +1,7 @@
 import { pmOwnerOptions } from '../utils/pmOwners';
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { resolveCycle, fmtCycleDate, toLocalDate } from '../utils/billingCycle';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -78,6 +80,7 @@ export default function ProjectDetail() {
   const [paymentErrors, setPaymentErrors]   = useState({});
   const [confirmDelPayment, setConfirmDelPayment] = useState(null);
   const [confirmReceivePayment, setConfirmReceivePayment] = useState(null);
+  const [receiveFromForm, setReceiveFromForm] = useState(false);   // payment form saved with status "received" -> ask which received date
 
   const [showBlocker, setShowBlocker]     = useState(false);
   const [blockerForm, setBlockerForm]     = useState({ type:'technical', description:'' });
@@ -225,22 +228,24 @@ export default function ProjectDetail() {
     setShowPayment(true);
   };
 
-  const handleSavePayment = async () => {
+  /* receivedOn: answer from the "Mark as Received" dialog ("today" | "due_date"); empty = not asked yet */
+  const handleSavePayment = async (receivedOn) => {
     if (!paymentForm.amount) { setPaymentErrors({ amount:'Required' }); return; }
     if (!paymentForm.date)   { setPaymentErrors({ date:'Required' }); return; }
-    // marking as received locks the payment for good - ask once
+    // marking as received locks the payment for good - ask once, and ask which received date to save
     const wasReceived = paymentEditing && (project.payments || []).find(p => p.id === paymentEditing)?.status === 'received';
-    if (paymentForm.status === 'received' && !wasReceived &&
-        !window.confirm('Mark this payment as RECEIVED?\n\nToday\'s date will be saved as the received date, and the payment will be locked (it cannot be edited or deleted afterwards).')) {
+    if (paymentForm.status === 'received' && !wasReceived && !receivedOn) {
+      setReceiveFromForm(true);
       return;
     }
     setPaymentSaving(true);
     try {
+      const data = { ...paymentForm, receivedOn };
       if (paymentEditing) {
-        const saved = await projectService.updatePayment(project.id, paymentEditing, paymentForm);
+        const saved = await projectService.updatePayment(project.id, paymentEditing, data);
         updateLocal({ payments: project.payments.map(p => p.id === paymentEditing ? { ...p, ...paymentForm, amount: parseFloat(paymentForm.amount), ...(saved || {}) } : p) });
       } else {
-        const created = await projectService.addPayment(project.id, paymentForm);
+        const created = await projectService.addPayment(project.id, data);
         updateLocal({ payments: [...(project.payments||[]), created] });
       }
       setShowPayment(false);
@@ -260,12 +265,12 @@ export default function ProjectDetail() {
   };
 
   /* One-click "Mark Received" (the received date is stamped automatically; the payment then locks) */
-  const handleMarkReceived = async () => {
+  const handleMarkReceived = async (receivedOn) => {
     const pay = (project.payments || []).find(p => p.id === confirmReceivePayment);
     setConfirmReceivePayment(null);
     if (!pay || pay.status === 'received') return;
     try {
-      const saved = await projectService.updatePayment(project.id, pay.id, { ...pay, status:'received' });
+      const saved = await projectService.updatePayment(project.id, pay.id, { ...pay, status:'received', receivedOn });
       updateLocal({ payments: project.payments.map(p => p.id === pay.id ? { ...p, status:'received', ...(saved || {}) } : p) });
     } catch (err) { alert(err.response?.data?.message || 'Failed to mark payment as received.'); }
   };
@@ -816,7 +821,7 @@ export default function ProjectDetail() {
       {/* Payment Modal */}
       {showPayment && (
         <Modal title={paymentEditing?'Edit Payment':'Add Payment'} onClose={() => setShowPayment(false)} width={480}
-          footer={<><Btn variant="ghost" onClick={() => setShowPayment(false)}>Cancel</Btn><Btn onClick={handleSavePayment} disabled={paymentSaving}>{paymentSaving?'Saving…':paymentEditing?'Save':'Add'}</Btn></>}
+          footer={<><Btn variant="ghost" onClick={() => setShowPayment(false)}>Cancel</Btn><Btn onClick={() => handleSavePayment()} disabled={paymentSaving}>{paymentSaving?'Saving…':paymentEditing?'Save':'Add'}</Btn></>}
         >
           <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
             {paymentErrors.api && <div style={{ padding:'8px 12px', borderRadius:7, background:'var(--danger-dim)', color:'var(--danger)', fontSize:13 }}>{paymentErrors.api}</div>}
@@ -845,7 +850,7 @@ export default function ProjectDetail() {
             </Field>
             {paymentForm.status === 'received' && (
               <div style={{ padding:'8px 12px', borderRadius:7, background:'#EDF7F2', border:'1px solid #1A6B3C30', color:'var(--success)', fontSize:12.5, lineHeight:1.5 }}>
-                Today's date will be saved as the <strong>Received Date</strong>. After saving, this payment is locked and cannot be edited or deleted.
+                On saving you will be asked whether to add this payment to the current billing cycle (received date = today) or not (received date = due date). After saving, this payment is locked and cannot be edited or deleted.
               </div>
             )}
           </div>
@@ -884,9 +889,77 @@ export default function ProjectDetail() {
 
       {confirmDelMilestone   && <ConfirmModal message="Delete this milestone?"  onConfirm={handleDeleteMilestone}   onCancel={() => setConfirmDelMilestone(null)}/>}
       {confirmDelPayment     && <ConfirmModal message="Delete this payment?"    onConfirm={handleDeletePayment}     onCancel={() => setConfirmDelPayment(null)}/>}
-      {confirmReceivePayment && <ConfirmModal message="Mark this payment as received? Today's date will be saved as the received date and the payment will be locked (no further edit or delete)." onConfirm={handleMarkReceived} onCancel={() => setConfirmReceivePayment(null)}/>}
+      {confirmReceivePayment && (
+        <ReceivePaymentModal
+          dueDate={(project.payments || []).find(p => p.id === confirmReceivePayment)?.date}
+          onChoose={handleMarkReceived}
+          onCancel={() => setConfirmReceivePayment(null)}/>
+      )}
+      {receiveFromForm && (
+        <ReceivePaymentModal
+          dueDate={paymentForm.date}
+          onChoose={(receivedOn) => { setReceiveFromForm(false); handleSavePayment(receivedOn); }}
+          onCancel={() => setReceiveFromForm(false)}/>
+      )}
       {confirmDelBlocker     && <ConfirmModal message="Delete this blocker?"    onConfirm={handleDeleteBlocker}     onCancel={() => setConfirmDelBlocker(null)}/>}
       {confirmDelAchievement && <ConfirmModal message="Delete this win entry?"  onConfirm={handleDeleteAchievement} onCancel={() => setConfirmDelAchievement(null)}/>}
     </div>
+  );
+}
+
+/* "Mark as Received" confirmation.
+   Asks: "Do you want to add this payment to the current billing cycle?"
+     Yes -> received date = today     (counts in the current cycle)
+     No  -> received date = due date  (counts in the cycle the payment was due in)
+   The server applies the same rule (received_on = "today" | "due_date"). */
+function ReceivePaymentModal({ dueDate, onChoose, onCancel }) {
+  const { billingCycle } = useApp();
+  const now   = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const cycle = resolveCycle(billingCycle, today);
+  const cycleText = `${fmtCycleDate(cycle.start)} - ${fmtCycleDate(cycle.end)}`;
+
+  const due = dueDate ? toLocalDate(dueDate) : null;
+  const dueInCycle = due && due >= cycle.start && due < cycle.end;
+  const dueCycle   = due ? resolveCycle(null, due) : null;   // automatic 15th-15th cycle of the due date
+
+  const option = (title, text, note) => (
+    <div style={{ padding:'10px 12px', borderRadius:8, background:'var(--bg-elevated)', border:'1px solid var(--border)', fontSize:13, lineHeight:1.55 }}>
+      <div style={{ fontWeight:700, color:'var(--text)' }}>{title}</div>
+      <div style={{ color:'var(--text-muted)' }}>{text}</div>
+      {note && <div style={{ color:'#8B5E0A', marginTop:3, fontSize:12 }}>{note}</div>}
+    </div>
+  );
+
+  return createPortal(
+    <div style={{ position:'fixed', inset:0, zIndex:300, background:'rgba(17,24,39,0.5)', backdropFilter:'blur(4px)', display:'flex', alignItems:'center', justifyContent:'center' }}>
+      <div className="scale-in" style={{ background:'var(--bg-card)', borderRadius:13, overflow:'hidden', maxWidth:440, width:'100%', boxShadow:'var(--shadow-lg)', margin:20 }}>
+        <div style={{ background:'#1B2E6B', padding:'14px 20px' }}>
+          <div style={{ fontSize:14, fontWeight:600, color:'#fff' }}>Confirm Action</div>
+        </div>
+        <div style={{ padding:24 }}>
+          <div style={{ fontSize:14, color:'var(--text)', lineHeight:1.7, marginBottom:12 }}>
+            Mark this payment as received? After this the payment is locked (no further edit or delete).
+          </div>
+          <div style={{ fontSize:14, fontWeight:700, color:'#1B2E6B', lineHeight:1.6, marginBottom:12 }}>
+            Do you want to add this payment to the current billing cycle ({cycleText})?
+          </div>
+          <div style={{ display:'flex', flexDirection:'column', gap:8, marginBottom:20 }}>
+            {option('Yes', `Received date = today (${fmtCycleDate(today)}). It counts in the current cycle.`)}
+            {option('No',
+              due ? `Received date = due date (${fmtCycleDate(due)}).` : 'Not available: this payment has no due date.',
+              due && (dueInCycle
+                ? 'The due date is also inside the current cycle, so it will still count in the current cycle.'
+                : `It will count in the cycle ${fmtCycleDate(dueCycle.start)} - ${fmtCycleDate(dueCycle.end)}.`))}
+          </div>
+          <div style={{ display:'flex', gap:10, justifyContent:'flex-end' }}>
+            <Btn variant="ghost" onClick={onCancel}>Cancel</Btn>
+            <Btn variant="outline" onClick={() => onChoose('due_date')} disabled={!due}>No</Btn>
+            <Btn variant="success" onClick={() => onChoose('today')}>Yes</Btn>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
