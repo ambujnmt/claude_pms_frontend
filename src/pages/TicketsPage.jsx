@@ -4,7 +4,7 @@ import {
   Card, Badge, Btn, Modal, Field, inputStyle, ConfirmModal,
   PageHeader, EmptyState, Table, TR, TD,
 } from '../components/UI';
-import { Plus, Search, MessageSquare, CheckCircle2, RotateCcw, Trash2, Send } from 'lucide-react';
+import { Plus, Search, MessageSquare, CheckCircle2, Lock, Trash2, Send } from 'lucide-react';
 import { TICKET_MANAGER_ROLES } from '../context/AuthContext';
 import ticketService, { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '../services/ticketService';
 
@@ -43,6 +43,7 @@ export default function TicketsPage() {
   const [busy, setBusy]         = useState(false);
   const [detailErr, setDetailErr] = useState('');
   const [confirmDel, setConfirmDel] = useState(false);
+  const [confirmResolve, setConfirmResolve] = useState(null);   // pending manager save that resolves (= locks) the ticket
 
   const load = async () => {
     setLoading(true); setLoadErr('');
@@ -62,7 +63,7 @@ export default function TicketsPage() {
       setDetail(full);
     } catch { setDetailErr('Could not load ticket details.'); }
   };
-  const close = () => { setOpenId(null); setDetail(null); setConfirmDel(false); };
+  const close = () => { setOpenId(null); setDetail(null); setConfirmDel(false); setConfirmResolve(null); };
   const applyUpdated = (t) => {
     setDetail(t);
     setEdit({ status:t.status, priority:t.priority, assignedTo:t.assignedTo || '' });
@@ -74,10 +75,15 @@ export default function TicketsPage() {
     return e ? Object.values(e).flat().join(' ') : (err.response?.data?.message || 'Action failed.');
   };
 
-  const saveManager = async (overrides = {}) => {
+  /* confirmed = true once the user agreed that resolving locks the ticket */
+  const saveManager = async (overrides = {}, confirmed = false) => {
     const next = { ...edit, ...overrides };
-    if ((next.status === 'resolved' || next.status === 'closed') && !note.trim()) {
-      setDetailErr('Add a resolution note before resolving or closing the ticket.');
+    if (next.status === 'resolved' && !note.trim()) {
+      setDetailErr('Add a resolution note before resolving the ticket.');
+      return;
+    }
+    if (next.status === 'resolved' && !confirmed) {
+      setConfirmResolve(overrides);
       return;
     }
     setBusy(true); setDetailErr('');
@@ -89,11 +95,20 @@ export default function TicketsPage() {
     finally { setBusy(false); }
   };
 
-  const reopen = async () => {
-    setBusy(true); setDetailErr('');
-    try { applyUpdated(await ticketService.update(detail.id, { status:'open' })); }
-    catch (err) { setDetailErr(errMsg(err)); }
-    finally { setBusy(false); }
+  /* Resolved tickets are final. If the issue is back, a NEW ticket is raised that refers to the old one. */
+  const raiseFollowUp = () => {
+    const old = detail;
+    close();
+    setForm({
+      ...EMPTY,
+      title:       `Follow-up: ${old.title}`.slice(0, 200),
+      category:    old.category || EMPTY.category,
+      priority:    old.priority || EMPTY.priority,
+      projectId:   old.projectId ? String(old.projectId) : '',
+      description: `Follow-up of ${old.ticketNo} (resolved). The issue is back:\n\n`,
+    });
+    setErrors({});
+    setShowNew(true);
   };
 
   const sendComment = async () => {
@@ -141,7 +156,6 @@ export default function TicketsPage() {
   }), [tickets, search, fStatus, fPriority, mineOnly, user]);
 
   const count = s => tickets.filter(t => t.status === s).length;
-  const isRaiser = detail && detail.raisedBy === user?.id;
   const finished = detail && (detail.status === 'resolved' || detail.status === 'closed');
 
   return (
@@ -278,8 +292,19 @@ export default function TicketsPage() {
               </div>
             )}
 
-            {/* Manager / authorised controls */}
-            {canManage && (
+            {/* Resolved = final. Nobody can re-open; if the issue is back, raise a new ticket. */}
+            {finished && (
+              <div style={{ padding:'12px 14px', borderRadius:8, background:'var(--bg-elevated)', border:'1px solid var(--border)', display:'flex', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+                <Lock size={16} color="var(--text-muted)"/>
+                <div style={{ flex:'1 1 260px', fontSize:13.5, color:'var(--text-dim)', lineHeight:1.5 }}>
+                  This ticket is resolved and locked. If the issue is back, please raise a new ticket.
+                </div>
+                <Btn icon={<Plus size={13}/>} onClick={raiseFollowUp}>Raise new ticket</Btn>
+              </div>
+            )}
+
+            {/* Manager controls (only while the ticket is not resolved) */}
+            {canManage && !finished && (
               <Card style={{ padding:14, background:'var(--bg-elevated)' }}>
                 <div style={{ fontWeight:700, fontSize:14, marginBottom:10, color:'#1B2E6B' }}>Manage ticket</div>
                 <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:12, marginBottom:12 }}>
@@ -300,20 +325,17 @@ export default function TicketsPage() {
                     </select>
                   </Field>
                 </div>
-                <Field label="Resolution note (required to resolve / close)">
+                <Field label="Resolution note (required to resolve)">
                   <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="What was done to fix it?" style={{ ...inputStyle(), resize:'vertical' }}/>
                 </Field>
                 <div style={{ display:'flex', gap:8, marginTop:10, flexWrap:'wrap' }}>
                   <Btn onClick={() => saveManager()} disabled={busy}>{busy ? 'Saving…' : 'Save Changes'}</Btn>
-                  {!finished && <Btn variant="ghost" icon={<CheckCircle2 size={13}/>} onClick={() => { setEdit(s => ({ ...s, status:'resolved' })); saveManager({ status:'resolved' }); }} disabled={busy}>Mark Resolved</Btn>}
-                  {finished && <Btn variant="ghost" icon={<RotateCcw size={13}/>} onClick={() => { setEdit(s => ({ ...s, status:'open' })); saveManager({ status:'open' }); }} disabled={busy}>Re-open</Btn>}
+                  <Btn variant="success" icon={<CheckCircle2 size={13}/>} onClick={() => saveManager({ status:'resolved' })} disabled={busy}>Mark Resolved</Btn>
+                </div>
+                <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:8 }}>
+                  Resolving is final: the ticket is locked and cannot be re-opened.
                 </div>
               </Card>
-            )}
-
-            {/* Raiser (non-manager) can re-open a finished ticket */}
-            {!canManage && isRaiser && finished && (
-              <div><Btn variant="ghost" icon={<RotateCcw size={13}/>} onClick={reopen} disabled={busy}>Not fixed? Re-open ticket</Btn></div>
             )}
 
             {/* Activity + comments */}
@@ -332,16 +354,24 @@ export default function TicketsPage() {
                   </div>
                 ))}
               </div>
-              <div style={{ display:'flex', gap:8 }}>
-                <input value={comment} onChange={e => setComment(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendComment(); } }} placeholder="Write a comment…" style={{ ...inputStyle(), flex:1 }}/>
-                <Btn icon={<Send size={13}/>} onClick={sendComment} disabled={busy || !comment.trim()}>Send</Btn>
-              </div>
+              {!finished && (
+                <div style={{ display:'flex', gap:8 }}>
+                  <input value={comment} onChange={e => setComment(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendComment(); } }} placeholder="Write a comment…" style={{ ...inputStyle(), flex:1 }}/>
+                  <Btn icon={<Send size={13}/>} onClick={sendComment} disabled={busy || !comment.trim()}>Send</Btn>
+                </div>
+              )}
             </div>
           </div>
         </Modal>
       )}
 
       {confirmDel && <ConfirmModal message="Delete this ticket permanently?" onConfirm={removeTicket} onCancel={() => setConfirmDel(false)}/>}
+      {confirmResolve && (
+        <ConfirmModal danger={false}
+          message="Resolve this ticket? Resolving is final: the ticket will be locked and cannot be re-opened. If the issue comes back, a new ticket must be raised."
+          onConfirm={() => { const o = confirmResolve; setConfirmResolve(null); setEdit(s => ({ ...s, status:'resolved' })); saveManager(o, true); }}
+          onCancel={() => setConfirmResolve(null)}/>
+      )}
     </div>
   );
 }

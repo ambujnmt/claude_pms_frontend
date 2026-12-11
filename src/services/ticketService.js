@@ -50,6 +50,6 @@ const ticketService = {
 
 export const TICKET_CATEGORIES = ['Bug / Issue', 'Access / Login', 'Project Help', 'Hardware', 'Software / Tools', 'Payment / Invoice', 'Other'];
 export const TICKET_PRIORITIES = ['low', 'medium', 'high', 'urgent'];
-export const TICKET_STATUSES   = ['open', 'in_progress', 'resolved', 'closed'];
+export const TICKET_STATUSES   = ['open', 'in_progress', 'resolved'];   // resolved is final (locked)
 
 export default ticketService;
