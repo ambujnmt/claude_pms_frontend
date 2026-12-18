@@ -20,7 +20,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export default function PaymentsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { projects, billingCycle, fmtUsd, usdTotal, fmtPayment, refreshLiveData, dataLoading } = useApp();
+  const { fmtUsd, usdTotal, fmtPayment, refreshLiveData, dataLoading } = useApp();
 
   /* same live refresh as the Dashboard, so the list is never older than the boxes */
   useEffect(() => { if (refreshLiveData) refreshLiveData(); }, [refreshLiveData]);
@@ -28,7 +28,7 @@ export default function PaymentsPage() {
   const status = TABS.some(t => t.key === params.get('status')) ? params.get('status') : 'pending';
   const tab = TABS.find(t => t.key === status);
 
-  const { today, cycle, received, pending, overdue } = useCyclePayments(projects, billingCycle);
+  const { today, cycle, received, pending, overdue } = useCyclePayments();
   const groups = { received, pending, overdue };
   const amt = (p) => p.amount;
 
@@ -38,7 +38,7 @@ export default function PaymentsPage() {
   const totals = usdTotal(rows, amt);
 
   const cycleText = `${fmtCycleDate(cycle.start)} - ${fmtCycleDate(cycle.end)}`;
-  const openProject = (p) => navigate(`/projects/${p.projectId}?tab=payments`);
+  const openProject = (p) => navigate(p.link);
 
   if (dataLoading) {
     return <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)', fontSize: 14 }}>Loading payments…</div>;
@@ -46,7 +46,7 @@ export default function PaymentsPage() {
 
   return (
     <div className="fade-in">
-      <PageHeader sub={`Payment Status Current Cycle (${cycleText}) - Web / Mobile project payments`} />
+      <PageHeader sub={`Payment Status Current Cycle (${cycleText}) - Web, Mobile and Digital project payments`} />
 
       {/* Summary boxes - same numbers as the Dashboard; click to switch */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 18 }}>
@@ -66,7 +66,7 @@ export default function PaymentsPage() {
 
       {totals.missing > 0 && (
         <div style={{ fontSize: 12, color: 'var(--warning)', background: '#FFF8E6', border: '1px solid #F0D9A0', borderRadius: 7, padding: '7px 10px', marginBottom: 12 }}>
-          {totals.missing} older payment{totals.missing !== 1 ? 's have' : ' has'} no USD value saved yet, so {totals.missing !== 1 ? 'they are' : 'it is'} listed below but not included in the USD total.
+          {totals.missing} payment{totals.missing !== 1 ? 's have' : ' has'} no USD value yet, so {totals.missing !== 1 ? 'they are' : 'it is'} listed below but not included in the USD total.
         </div>
       )}
 
@@ -79,7 +79,7 @@ export default function PaymentsPage() {
             const usd = usdTotal([p], amt);
             const daysLate = status === 'overdue' ? Math.round((today - p.due) / DAY) : 0;
             return (
-              <TR key={p.id} onClick={() => openProject(p)}>
+              <TR key={p.key} onClick={() => openProject(p)}>
                 <TD>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <div style={{ width: 3, height: 22, borderRadius: 3, background: p.projectColor || '#2E6DB4', flexShrink: 0 }} />
@@ -90,7 +90,7 @@ export default function PaymentsPage() {
                 <TD><span style={{ color: 'var(--text-muted)' }}>{p.type || '—'}</span></TD>
                 <TD><strong>{fmtPayment(p, p)}</strong></TD>
                 <TD>{usd.missing
-                  ? <span title="USD value not saved for this older payment yet" style={{ color: 'var(--text-muted)' }}>USD pending</span>
+                  ? <span title="No USD value for this payment yet" style={{ color: 'var(--text-muted)' }}>USD pending</span>
                   : <strong style={{ color: tab.color }}>{fmtUsd(usd.total)}</strong>}
                 </TD>
                 <TD><span style={{ color: 'var(--text-muted)' }}>{p.date ? formatDate(p.date) : '—'}</span></TD>
@@ -114,7 +114,7 @@ export default function PaymentsPage() {
       </Card>
 
       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
-        Click a row to open that project's Payments tab. Unpaid amounts from earlier cycles are not included, same as the Dashboard.
+        Click a row to open that project's payments. Unpaid Digital bills are converted to USD at today's live rate. Unpaid amounts from earlier cycles are not included, same as the Dashboard.
       </div>
     </div>
   );

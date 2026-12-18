@@ -1,4 +1,5 @@
 import api from './api';
+import { toISO } from '../utils/billingCycle';
 
 const clientServiceApi = {
 
@@ -20,6 +21,15 @@ const clientServiceApi = {
 
   update: async (id, payload) => {
     const { data } = await api.put(`/client-services/${id}`, toSnake(payload));
+    return data.data;
+  },
+
+  /* Mark one bill of the contract as received. receivedOn: "today" | "due_date" (same rule as project payments).
+     Returns the refreshed contract. */
+  receivePayment: async (id, { dueDate, receivedOn, notes }) => {
+    const { data } = await api.post(`/client-services/${id}/payments`, {
+      due_date: dueDate, received_on: receivedOn, received_date: toISO(new Date()), notes: notes || null,
+    });
     return data.data;
   },
 

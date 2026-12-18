@@ -1,7 +1,5 @@
 import { pmOwnerOptions } from '../utils/pmOwners';
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { resolveCycle, fmtCycleDate, toLocalDate } from '../utils/billingCycle';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -10,6 +8,7 @@ import {
   Avatar,
 } from '../components/UI';
 import ResourcePicker from '../components/ResourcePicker';
+import ReceivePaymentModal from '../components/ReceivePaymentModal';
 import ProjectDocuments from '../components/ProjectDocuments';
 import {
   ArrowLeft, Edit2, AlertCircle, Trophy,
@@ -904,62 +903,5 @@ export default function ProjectDetail() {
       {confirmDelBlocker     && <ConfirmModal message="Delete this blocker?"    onConfirm={handleDeleteBlocker}     onCancel={() => setConfirmDelBlocker(null)}/>}
       {confirmDelAchievement && <ConfirmModal message="Delete this win entry?"  onConfirm={handleDeleteAchievement} onCancel={() => setConfirmDelAchievement(null)}/>}
     </div>
-  );
-}
-
-/* "Mark as Received" confirmation.
-   Asks: "Do you want to add this payment to the current billing cycle?"
-     Yes -> received date = today     (counts in the current cycle)
-     No  -> received date = due date  (counts in the cycle the payment was due in)
-   The server applies the same rule (received_on = "today" | "due_date"). */
-function ReceivePaymentModal({ dueDate, onChoose, onCancel }) {
-  const { billingCycle } = useApp();
-  const now   = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const cycle = resolveCycle(billingCycle, today);
-  const cycleText = `${fmtCycleDate(cycle.start)} - ${fmtCycleDate(cycle.end)}`;
-
-  const due = dueDate ? toLocalDate(dueDate) : null;
-  const dueInCycle = due && due >= cycle.start && due < cycle.end;
-  const dueCycle   = due ? resolveCycle(null, due) : null;   // automatic 15th-15th cycle of the due date
-
-  const option = (title, text, note) => (
-    <div style={{ padding:'10px 12px', borderRadius:8, background:'var(--bg-elevated)', border:'1px solid var(--border)', fontSize:13, lineHeight:1.55 }}>
-      <div style={{ fontWeight:700, color:'var(--text)' }}>{title}</div>
-      <div style={{ color:'var(--text-muted)' }}>{text}</div>
-      {note && <div style={{ color:'#8B5E0A', marginTop:3, fontSize:12 }}>{note}</div>}
-    </div>
-  );
-
-  return createPortal(
-    <div style={{ position:'fixed', inset:0, zIndex:300, background:'rgba(17,24,39,0.5)', backdropFilter:'blur(4px)', display:'flex', alignItems:'center', justifyContent:'center' }}>
-      <div className="scale-in" style={{ background:'var(--bg-card)', borderRadius:13, overflow:'hidden', maxWidth:440, width:'100%', boxShadow:'var(--shadow-lg)', margin:20 }}>
-        <div style={{ background:'#1B2E6B', padding:'14px 20px' }}>
-          <div style={{ fontSize:14, fontWeight:600, color:'#fff' }}>Confirm Action</div>
-        </div>
-        <div style={{ padding:24 }}>
-          <div style={{ fontSize:14, color:'var(--text)', lineHeight:1.7, marginBottom:12 }}>
-            Mark this payment as received? After this the payment is locked (no further edit or delete).
-          </div>
-          <div style={{ fontSize:14, fontWeight:700, color:'#1B2E6B', lineHeight:1.6, marginBottom:12 }}>
-            Do you want to add this payment to the current billing cycle ({cycleText})?
-          </div>
-          <div style={{ display:'flex', flexDirection:'column', gap:8, marginBottom:20 }}>
-            {option('Yes', `Received date = today (${fmtCycleDate(today)}). It counts in the current cycle.`)}
-            {option('No',
-              due ? `Received date = due date (${fmtCycleDate(due)}).` : 'Not available: this payment has no due date.',
-              due && (dueInCycle
-                ? 'The due date is also inside the current cycle, so it will still count in the current cycle.'
-                : `It will count in the cycle ${fmtCycleDate(dueCycle.start)} - ${fmtCycleDate(dueCycle.end)}.`))}
-          </div>
-          <div style={{ display:'flex', gap:10, justifyContent:'flex-end' }}>
-            <Btn variant="ghost" onClick={onCancel}>Cancel</Btn>
-            <Btn variant="outline" onClick={() => onChoose('due_date')} disabled={!due}>No</Btn>
-            <Btn variant="success" onClick={() => onChoose('today')}>Yes</Btn>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body
   );
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
   Card, StatusBadge, Badge, Btn, Modal, Field, inputStyle, ConfirmModal,
@@ -7,8 +7,9 @@ import {
   Avatar,
 } from '../components/UI';
 import ResourcePicker from '../components/ResourcePicker';
+import ReceivePaymentModal from '../components/ReceivePaymentModal';
 import { pmOwnerOptions } from '../utils/pmOwners';
-import { ArrowLeft, Edit2, Trash2, CalendarClock, FileText, Wrench } from 'lucide-react';
+import { ArrowLeft, Edit2, Trash2, CalendarClock, CheckCheck, FileText, Wrench } from 'lucide-react';
 import clientServiceApi from '../services/clientServiceApi';
 
 const TABS = [
@@ -69,12 +70,16 @@ const ordinal = (n) => { n = parseInt(n); if (n % 10 === 1 && n !== 11) return '
 export default function MaintenanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { clientServices, setClientServices, clients, users, currencies, activeCurrency, canManage, canViewFinance } = useApp();
+  const { clientServices, setClientServices, clients, users, currencies, activeCurrency, canManage, canViewFinance, fmtPayment } = useApp();
 
   const [svc, setSvc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('overview');
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => TABS.some(t => t.key === searchParams.get('tab')) ? searchParams.get('tab') : 'overview');   // e.g. ?tab=schedule from the Payments page
+  const [receiving, setReceiving] = useState(null);        // bill shown in the "Mark as Received" popup
+  const [receiveBusy, setReceiveBusy] = useState(false);
+  const [receiveErr, setReceiveErr] = useState('');
 
   const [showEdit, setShowEdit] = useState(false);
   const [form, setForm] = useState({});
@@ -144,6 +149,16 @@ export default function MaintenanceDetail() {
     } catch { alert('Failed to update status.'); }
   };
 
+  /* Same popup and rule as project payments: "today" or "due_date" becomes the received date */
+  const handleReceive = async (receivedOn, notes) => {
+    setReceiveBusy(true); setReceiveErr('');
+    try {
+      applyUpdate(await clientServiceApi.receivePayment(svc.id, { dueDate: receiving.date, receivedOn, notes }));
+      setReceiving(null);
+    } catch (err) { setReceiveErr(err.response?.data?.message || 'Failed to mark payment as received.'); }
+    finally { setReceiveBusy(false); }
+  };
+
   const handleDelete = async () => {
     try {
       await clientServiceApi.delete(svc.id);
@@ -169,6 +184,10 @@ export default function MaintenanceDetail() {
   const activeMonths = svc.startDate && svc.startDate <= today
     ? Math.max(0, Math.floor(daysBetween(svc.startDate, today) / 30.4375)) : 0;
   const billingDates = upcomingBillingDates(svc.startDate, svc.billingCycle);
+  // finance roles get the bills from the API (received + unpaid); other roles only see the plain date list
+  const showBills = canViewFinance && Array.isArray(svc.payments);
+  const unpaidBills = showBills ? svc.payments.filter(p => p.status !== 'received') : [];
+  const receivedBills = showBills ? svc.payments.filter(p => p.status === 'received').sort((a, b) => b.receivedDate.localeCompare(a.receivedDate)) : [];
   const reportDates = upcomingReportDates(svc.reportingDay);
   const nextReport = reportDates[0];
   const daysTo = (d) => { const n = daysBetween(today, d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; };
@@ -300,8 +319,54 @@ export default function MaintenanceDetail() {
 
       {/* BILLING & REPORTS */}
       {tab === 'schedule' && (
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>
-          <Card>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, alignItems:'start' }}>
+          {showBills ? <Card>
+            <SectionTitle sub={`${svc.billingCycle} billing from ${formatDate(svc.startDate)}`}>Billing & Payments</SectionTitle>
+            {unpaidBills.length === 0
+              ? <EmptyState icon="💳" message={svc.status !== 'active' ? 'This contract is not active, so no bills are due.' : 'No start date set.'}/>
+              : (
+              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                {unpaidBills.map(b => {
+                  const late = daysBetween(b.date, today);
+                  return (
+                    <div key={b.date} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, flexWrap:'wrap', padding:'8px 12px', borderRadius:8, background: late > 0 ? 'var(--danger-dim)' : 'var(--bg-elevated)', fontSize:13 }}>
+                      <span style={{ fontWeight:600 }}>{formatDate(b.date)} <span style={{ color: late > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight:400 }}>· {late > 0 ? `${late} day${late !== 1 ? 's' : ''} overdue` : daysTo(b.date)}</span></span>
+                      <span style={{ display:'flex', alignItems:'center', gap:10 }}>
+                        <strong>{fmtPayment(b, svc)}</strong>
+                        {canManage && (
+                          <button onClick={() => { setReceiveErr(''); setReceiving(b); }}
+                            style={{ display:'flex', alignItems:'center', gap:4, padding:'4px 10px', borderRadius:5, border:'1px solid var(--success)', background:'#EDF7F2', color:'var(--success)', fontSize:12, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
+                            <CheckCheck size={12}/>Mark Received
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ fontSize:14, fontWeight:700, color:'#1B2E6B', margin:'20px 0 8px' }}>Received Payments</div>
+            {receivedBills.length === 0
+              ? <div style={{ fontSize:13, color:'var(--text-muted)' }}>No payment has been marked as received yet.</div>
+              : (
+              <div style={{ display:'flex', flexDirection:'column', gap:8, maxHeight:320, overflowY:'auto' }}>
+                {receivedBills.map(b => (
+                  <div key={b.id} style={{ display:'flex', justifyContent:'space-between', gap:10, padding:'8px 12px', borderRadius:8, background:'#EDF7F2', fontSize:13 }}>
+                    <div style={{ minWidth:0 }}>
+                      <div style={{ fontWeight:600, color:'var(--success)' }}>Received {formatDate(b.receivedDate)}</div>
+                      <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>Due {formatDate(b.date)}</div>
+                      {b.notes && <div style={{ fontSize:12, marginTop:2, whiteSpace:'pre-wrap', overflowWrap:'anywhere' }}>{b.notes}</div>}
+                    </div>
+                    <div style={{ textAlign:'right', whiteSpace:'nowrap' }}>
+                      <strong style={{ color:'var(--success)' }}>{fmtPayment(b, svc)}</strong>
+                      {b.amountUsd != null && b.currencyCode !== 'USD' && <div style={{ fontSize:11.5, color:'var(--text-muted)', marginTop:2 }}>≈ ${Number(b.amountUsd).toLocaleString('en-US', { maximumFractionDigits: 2 })} USD</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card> : <Card>
             <SectionTitle sub={`${svc.billingCycle} billing from ${formatDate(svc.startDate)}`}>Upcoming Billing</SectionTitle>
             {billingDates.length === 0 ? <EmptyState icon="💳" message="No start date set."/> : (
               <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
@@ -313,7 +378,7 @@ export default function MaintenanceDetail() {
                 ))}
               </div>
             )}
-          </Card>
+          </Card>}
           <Card>
             <SectionTitle sub={svc.reportingDay ? `Due on the ${svc.reportingDay}${ordinal(svc.reportingDay)} of every month` : undefined}>Upcoming Reports</SectionTitle>
             {reportDates.length === 0 ? <EmptyState icon="📊" message="No reporting day set for this contract."/> : (
@@ -412,6 +477,12 @@ export default function MaintenanceDetail() {
             </Field>
           </div>
         </Modal>
+      )}
+
+      {receiving && (
+        <ReceivePaymentModal withNotes dueDate={receiving.date} busy={receiveBusy} error={receiveErr}
+          summary={`${fmtPayment(receiving, svc)} · due ${formatDate(receiving.date)}`}
+          onChoose={handleReceive} onCancel={() => setReceiving(null)}/>
       )}
 
       {confirmDel && <ConfirmModal message="Delete this maintenance contract?" onConfirm={handleDelete} onCancel={() => setConfirmDel(false)}/>}

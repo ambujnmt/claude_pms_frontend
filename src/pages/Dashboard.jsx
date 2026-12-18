@@ -16,7 +16,7 @@ const BLUE = '#2E6DB4';
 const SKY  = '#4A90D9';
 
 export default function Dashboard() {
-  const { user, projects, clients, clientServices, categories, fmtUsd, usdTotal, billingCycle, canManage, canViewFinance, canViewClients, dataLoading, refreshLiveData } = useApp();
+  const { user, projects, clients, clientServices, categories, fmtUsd, usdTotal, canManage, canViewFinance, canViewClients, dataLoading, refreshLiveData } = useApp();
   const navigate = useNavigate();
 
   /* ── Live data ─────────────────────────────────────────────────
@@ -62,11 +62,12 @@ export default function Dashboard() {
      Office billing runs from the 15th of one month to the 15th of the next
      (before the 15th we are still in the cycle that began on the 15th of last month).
      A cycle covers  start <= date < next start,  so a payment dated on the 15th belongs to the new cycle.
-     Every amount on this card is in USD: each payment stores its USD value, converted at the live rate on the day the payment was added. */
+     Every amount on this card is in USD: each payment stores its USD value, converted at the live rate on the day the payment was added.
+     Digital project bills (Billing & Reports tab) are included too; unpaid ones use today's live rate. */
   /* Cycle = saved in Settings (Super Admin), else automatic 15th-15th.
      The split into Received / Pending / Overdue lives in utils/cyclePayments.js and is shared with
      the Payments page (/payments), so the numbers here and there always match. */
-  const { cycle, received: receivedInCycle, pending: pendingInCycle, overdue: overduePayments, earlierOverdue } = useCyclePayments(projects, billingCycle);
+  const { cycle, received: receivedInCycle, pending: pendingInCycle, overdue: overduePayments, earlierOverdue } = useCyclePayments();
   // the office writes the range as "15 Oct - 15 Nov" (second date = the day the next cycle starts)
   const cycleTitle = `Payment Status Current Cycle (${fmtCycleDate(cycle.start)} - ${fmtCycleDate(cycle.end)})`;
   const upcomingPayments = [...pendingInCycle].sort((a, b) => a.due - b.due).slice(0, 5);
@@ -75,7 +76,10 @@ export default function Dashboard() {
   const pendUsd = usdTotal(pendingInCycle, amt);
   const overUsd = usdTotal(overduePayments, amt);
   const earlierUsd = usdTotal(earlierOverdue, amt);
-  const missingUsd = recvUsd.missing + pendUsd.missing + overUsd.missing + earlierUsd.missing + upcomingPayments.filter(p => usdTotal([p], amt).missing).length;
+  // digital bills without a USD value = no live rate right now (nothing to backfill), so they get their own message
+  const noRate = (p) => p.isDigital && usdTotal([p], amt).missing > 0;
+  const digitalNoRate = [...receivedInCycle, ...pendingInCycle, ...overduePayments].filter(noRate).length;
+  const missingUsd = [...receivedInCycle, ...pendingInCycle, ...overduePayments, ...earlierOverdue].filter(p => !p.isDigital && usdTotal([p], amt).missing).length;
 
   /* ── Client stats ──────────────────────────────────────────── */
   const activeServicesCount = clientServices.filter(cs => cs.status === 'active').length;
@@ -145,6 +149,11 @@ export default function Dashboard() {
               Not included above: {fmtUsd(earlierUsd.total)} still unpaid from earlier cycles ({earlierOverdue.length} payment{earlierOverdue.length!==1?'s':''}).
             </div>
           )}*/}
+          {digitalNoRate > 0 && (
+            <div style={{ fontSize:12, color:'var(--warning)', background:'#FFF8E6', border:'1px solid #F0D9A0', borderRadius:7, padding:'7px 10px', marginBottom:12 }}>
+              {digitalNoRate} Digital payment{digitalNoRate !== 1 ? 's are' : ' is'} not included in these totals because the live exchange rate is not available right now. Please refresh later.
+            </div>
+          )}
           {missingUsd > 0 && (
             <div style={{ fontSize:12, color:'var(--warning)', background:'#FFF8E6', border:'1px solid #F0D9A0', borderRadius:7, padding:'7px 10px', marginBottom:12 }}>
               Some older payments have no USD value saved yet, so they are not included in these totals. Ask your developer to run <code>php artisan payments:backfill-usd</code> once.
@@ -160,7 +169,7 @@ export default function Dashboard() {
             : (
               <div style={{ display:'flex', flexDirection:'column', gap:7 }}>
                 {upcomingPayments.map(p => (
-                  <div key={p.id} onClick={() => navigate(`/projects/${p.projectId}`)} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'7px 10px', borderRadius:7, background:'var(--bg-elevated)', cursor:'pointer', fontSize:13 }}>
+                  <div key={p.key} onClick={() => navigate(p.isDigital ? p.link : `/projects/${p.projectId}`)} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'7px 10px', borderRadius:7, background:'var(--bg-elevated)', cursor:'pointer', fontSize:13 }}>
                     <span style={{ color:'var(--text)' }}>{p.projectName} <span style={{ color:'var(--text-muted)' }}>· {p.type}</span></span>
                     <span style={{ display:'flex', gap:8, alignItems:'center' }}>
                       <span style={{ color:'var(--text-muted)' }}>Due {formatDate(p.date)}</span>
