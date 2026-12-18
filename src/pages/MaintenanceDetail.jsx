@@ -15,7 +15,7 @@ import { resolveCycle, toISO } from '../utils/billingCycle';
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: Wrench },
-  { key: 'schedule', label: 'Billing & Reports', icon: CalendarClock },
+  { key: 'schedule', label: 'Billing & Payments', icon: CalendarClock },
   { key: 'notes',    label: 'Notes', icon: FileText },
 ];
 
@@ -191,8 +191,7 @@ export default function MaintenanceDetail() {
   const cycleEnd = toISO(resolveCycle(billingCycle, new Date()).end);
   const unpaidBills = showBills ? svc.payments.filter(p => p.status !== 'received') : [];
   const receivedBills = showBills ? svc.payments.filter(p => p.status === 'received').sort((a, b) => b.receivedDate.localeCompare(a.receivedDate)) : [];
-  const reportDates = upcomingReportDates(svc.reportingDay);
-  const nextReport = reportDates[0];
+  const nextReport = upcomingReportDates(svc.reportingDay, 1)[0];
   const daysTo = (d) => { const n = daysBetween(today, d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; };
 
   return (
@@ -320,12 +319,12 @@ export default function MaintenanceDetail() {
         </div>
       )}
 
-      {/* BILLING & REPORTS */}
+      {/* BILLING & PAYMENTS */}
       {tab === 'schedule' && (
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, alignItems:'start' }}>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr', gap:16, alignItems:'start' }}>
           {showBills ? <Card>
             <SectionTitle sub={`${svc.billingCycle} billing from ${formatDate(svc.startDate)}`}>Billing & Payments</SectionTitle>
-            {unpaidBills.length === 0
+            {unpaidBills.length + receivedBills.length === 0
               ? <EmptyState icon="💳" message={svc.status !== 'active' ? 'This contract is not active, so no bills are due.' : 'No start date set.'}/>
               : (
               <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
@@ -346,25 +345,17 @@ export default function MaintenanceDetail() {
                     </div>
                   );
                 })}
-              </div>
-            )}
-
-            <div style={{ fontSize:14, fontWeight:700, color:'#1B2E6B', margin:'20px 0 8px' }}>Received Payments</div>
-            {receivedBills.length === 0
-              ? <div style={{ fontSize:13, color:'var(--text-muted)' }}>No payment has been marked as received yet.</div>
-              : (
-              <div style={{ display:'flex', flexDirection:'column', gap:8, maxHeight:320, overflowY:'auto' }}>
                 {receivedBills.map(b => (
-                  <div key={b.id} style={{ display:'flex', justifyContent:'space-between', gap:10, padding:'8px 12px', borderRadius:8, background:'#EDF7F2', fontSize:13 }}>
+                  <div key={b.id} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, padding:'8px 12px', borderRadius:8, background:'#EDF7F2', fontSize:13 }}>
                     <div style={{ minWidth:0 }}>
-                      <div style={{ fontWeight:600, color:'var(--success)' }}>Received {formatDate(b.receivedDate)}</div>
-                      <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>Due {formatDate(b.date)}</div>
-                      {b.notes && <div style={{ fontSize:12, marginTop:2, whiteSpace:'pre-wrap', overflowWrap:'anywhere' }}>{b.notes}</div>}
+                      <span style={{ fontWeight:600 }}>{formatDate(b.date)} <span style={{ color:'var(--success)', fontWeight:400 }}>· Received on {formatDate(b.receivedDate)}</span></span>
+                      {b.notes && <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2, whiteSpace:'pre-wrap', overflowWrap:'anywhere' }}>{b.notes}</div>}
                     </div>
-                    <div style={{ textAlign:'right', whiteSpace:'nowrap' }}>
-                      <strong style={{ color:'var(--success)' }}>{fmtPayment(b, svc)}</strong>
-                      {b.amountUsd != null && b.currencyCode !== 'USD' && <div style={{ fontSize:11.5, color:'var(--text-muted)', marginTop:2 }}>≈ ${Number(b.amountUsd).toLocaleString('en-US', { maximumFractionDigits: 2 })} USD</div>}
-                    </div>
+                    <span style={{ display:'flex', alignItems:'center', gap:10, whiteSpace:'nowrap' }}>
+                      {b.amountUsd != null && b.currencyCode !== 'USD' && <span style={{ fontSize:11.5, color:'var(--text-muted)' }}>≈ ${Number(b.amountUsd).toLocaleString('en-US', { maximumFractionDigits: 2 })} USD</span>}
+                      <strong>{fmtPayment(b, svc)}</strong>
+                      <span style={{ display:'flex', alignItems:'center', gap:4, color:'var(--success)', fontSize:12, fontWeight:700 }}><CheckCheck size={12}/>Received</span>
+                    </span>
                   </div>
                 ))}
               </div>
@@ -382,19 +373,6 @@ export default function MaintenanceDetail() {
               </div>
             )}
           </Card>}
-          <Card>
-            <SectionTitle sub={svc.reportingDay ? `Due on the ${svc.reportingDay}${ordinal(svc.reportingDay)} of every month` : undefined}>Upcoming Reports</SectionTitle>
-            {reportDates.length === 0 ? <EmptyState icon="📊" message="No reporting day set for this contract."/> : (
-              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-                {reportDates.map(d => (
-                  <div key={d} style={{ display:'flex', justifyContent:'space-between', padding:'8px 12px', borderRadius:8, background:'var(--bg-elevated)', fontSize:13 }}>
-                    <span style={{ fontWeight:600 }}>{formatDate(d)}</span>
-                    <span style={{ color:'var(--text-muted)' }}>{daysTo(d)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
         </div>
       )}
 
