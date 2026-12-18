@@ -11,6 +11,7 @@ import ReceivePaymentModal from '../components/ReceivePaymentModal';
 import { pmOwnerOptions } from '../utils/pmOwners';
 import { ArrowLeft, Edit2, Trash2, CalendarClock, CheckCheck, FileText, Wrench } from 'lucide-react';
 import clientServiceApi from '../services/clientServiceApi';
+import { resolveCycle, toISO } from '../utils/billingCycle';
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: Wrench },
@@ -70,7 +71,7 @@ const ordinal = (n) => { n = parseInt(n); if (n % 10 === 1 && n !== 11) return '
 export default function MaintenanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { clientServices, setClientServices, clients, users, currencies, activeCurrency, canManage, canViewFinance, fmtPayment } = useApp();
+  const { clientServices, setClientServices, clients, users, currencies, activeCurrency, canManage, canViewFinance, fmtPayment, billingCycle } = useApp();
 
   const [svc, setSvc] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -186,6 +187,8 @@ export default function MaintenanceDetail() {
   const billingDates = upcomingBillingDates(svc.startDate, svc.billingCycle);
   // finance roles get the bills from the API (received + unpaid); other roles only see the plain date list
   const showBills = canViewFinance && Array.isArray(svc.payments);
+  // only overdue bills and bills of the current cycle can be marked received, not later ones (the API checks this too)
+  const cycleEnd = toISO(resolveCycle(billingCycle, new Date()).end);
   const unpaidBills = showBills ? svc.payments.filter(p => p.status !== 'received') : [];
   const receivedBills = showBills ? svc.payments.filter(p => p.status === 'received').sort((a, b) => b.receivedDate.localeCompare(a.receivedDate)) : [];
   const reportDates = upcomingReportDates(svc.reportingDay);
@@ -333,7 +336,7 @@ export default function MaintenanceDetail() {
                       <span style={{ fontWeight:600 }}>{formatDate(b.date)} <span style={{ color: late > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight:400 }}>· {late > 0 ? `${late} day${late !== 1 ? 's' : ''} overdue` : daysTo(b.date)}</span></span>
                       <span style={{ display:'flex', alignItems:'center', gap:10 }}>
                         <strong>{fmtPayment(b, svc)}</strong>
-                        {canManage && (
+                        {canManage && b.date < cycleEnd && (
                           <button onClick={() => { setReceiveErr(''); setReceiving(b); }}
                             style={{ display:'flex', alignItems:'center', gap:4, padding:'4px 10px', borderRadius:5, border:'1px solid var(--success)', background:'#EDF7F2', color:'var(--success)', fontSize:12, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
                             <CheckCheck size={12}/>Mark Received
