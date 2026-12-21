@@ -8,7 +8,7 @@ import {
   inputStyle, ConfirmModal, PageHeader, EmptyState, formatDate,
 } from '../components/UI';
 import ResourcePicker from '../components/ResourcePicker';
-import { Search, Plus, Calendar, AlertCircle } from 'lucide-react';
+import { Search, Plus, Calendar, AlertCircle, MessageSquare } from 'lucide-react';
 import AddProjectModal from '../components/AddProjectModal';
 import projectService from '../services/projectService';
 
@@ -132,6 +132,15 @@ export default function ProjectsPage() {
                 {p.clientCommitment && (
                   <div style={{ padding:'5px 8px', borderRadius:6, background:'#FBF5EC', border:'1px solid #8B5E0A20', marginBottom:10, fontSize:12, color:'#8B5E0A', lineHeight:1.5 }}>
                     <strong>Commitment:</strong> {p.clientCommitment.slice(0,80)}{p.clientCommitment.length>80?'…':''}
+                  </div>
+                )}
+
+                {/* sent by the API only to Super Admin, Management, BD and PM */}
+                {p.lastFollowUp && (
+                  <div title={p.lastFollowUp.comment} onClick={e => { e.stopPropagation(); navigate(`/projects/${p.id}?tab=followups`); }}
+                    style={{ padding:'5px 8px', borderRadius:6, background:'#EDF4FB', border:'1px solid #2E6DB420', marginBottom:10, fontSize:12, color:'#2E6DB4', lineHeight:1.5, cursor:'pointer' }}>
+                    <div style={{ display:'flex', alignItems:'center', gap:4, fontWeight:700 }}><MessageSquare size={11}/>Follow-up · {formatDate(p.lastFollowUp.date)}</div>
+                    <div style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', color:'var(--text-muted)' }}>{p.lastFollowUp.comment}</div>
                   </div>
                 )}
 

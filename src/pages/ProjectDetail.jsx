@@ -10,10 +10,12 @@ import {
 import ResourcePicker from '../components/ResourcePicker';
 import ReceivePaymentModal from '../components/ReceivePaymentModal';
 import ProjectDocuments from '../components/ProjectDocuments';
+import ProjectFollowUps from '../components/ProjectFollowUps';
+import { FOLLOW_UP_ROLES } from '../services/followUpService';
 import {
   ArrowLeft, Edit2, AlertCircle, Trophy,
   CreditCard, Milestone, Calendar, Target,
-  Plus, Trash2, CheckCheck, Paperclip, Lock,
+  Plus, Trash2, CheckCheck, Paperclip, Lock, MessageSquare,
 } from 'lucide-react';
 import projectService from '../services/projectService';
 
@@ -24,6 +26,7 @@ const TABS = [
   { key:'blockers',      label:'Blockers',     icon:AlertCircle },
   { key:'achievements',  label:'Wins',         icon:Trophy },
   { key:'documents',     label:'Documents',    icon:Paperclip },
+  { key:'followups',     label:'Follow-up',    icon:MessageSquare },
 ];
 
 const MILESTONE_STATUSES = ['upcoming','in-progress','completed','on-hold','overdue'];
@@ -59,6 +62,8 @@ export default function ProjectDetail() {
   const [error, setError]     = useState(null);
   const [searchParams] = useSearchParams();
   const [tab, setTab]         = useState(() => TABS.some(t => t.key === searchParams.get('tab')) ? searchParams.get('tab') : 'overview');   // e.g. /projects/5?tab=payments from the Payments page
+
+  const [followUpRequest, setFollowUpRequest] = useState(0);   // every click on the Follow-up button opens its popup
 
   const [showEdit, setShowEdit]     = useState(false);
   const [editForm, setEditForm]     = useState({});
@@ -351,7 +356,8 @@ export default function ProjectDetail() {
   // Every amount on this page is shown in THIS project's own currency
   const fmt = (v) => fmtFor(project, v);
   const projectCurrency = project.currency || currencies.find(c => String(c.id) === String(project.currencyId)) || activeCurrency;
-  const visibleTabs = TABS.filter(t => t.key !== 'payments' || canViewFinance);
+  const canFollowUp = FOLLOW_UP_ROLES.includes(user?.role);
+  const visibleTabs = TABS.filter(t => (t.key !== 'payments' || canViewFinance) && (t.key !== 'followups' || canFollowUp));
 
   const tabBadge = (key) => key === 'blockers' && openBlockers.length > 0 ? openBlockers.length : null;
 
@@ -428,7 +434,7 @@ export default function ProjectDetail() {
         {visibleTabs.map(({ key, label, icon:Icon }) => {
           const badge = tabBadge(key);
           return (
-            <button key={key} onClick={() => setTab(key)} style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', borderRadius:7, border:'none', cursor:'pointer', background:tab===key?'#1B2E6B':'transparent', color:tab===key?'#fff':'var(--text-muted)', fontSize:13, fontWeight:tab===key?700:400, transition:'all 0.13s', fontFamily:'var(--font-body)', position:'relative' }}>
+            <button key={key} onClick={() => { setTab(key); if (key === 'followups') setFollowUpRequest(n => n + 1); }} style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', borderRadius:7, border:'none', cursor:'pointer', background:tab===key?'#1B2E6B':'transparent', color:tab===key?'#fff':'var(--text-muted)', fontSize:13, fontWeight:tab===key?700:400, transition:'all 0.13s', fontFamily:'var(--font-body)', position:'relative' }}>
               <Icon size={13}/>{label}
               {badge > 0 && <span style={{ marginLeft:2, background:'var(--danger)', color:'#fff', borderRadius:10, fontSize:10, fontWeight:700, padding:'1px 5px' }}>{badge}</span>}
             </button>
@@ -671,6 +677,11 @@ export default function ProjectDetail() {
       {/* ══ DOCUMENTS TAB ═══════════════════════════════ */}
       {tab === 'documents' && (
         <ProjectDocuments projectId={project.id} canManage={canManage} currentUserId={user?.id}/>
+      )}
+
+      {/* ══ FOLLOW-UP TAB ═══════════════════════════════ */}
+      {tab === 'followups' && canFollowUp && (
+        <ProjectFollowUps projectId={project.id} addRequest={followUpRequest} onLastChange={last => updateLocal({ lastFollowUp: last })}/>
       )}
 
       {/* ══ ACHIEVEMENTS TAB ════════════════════════════ */}
