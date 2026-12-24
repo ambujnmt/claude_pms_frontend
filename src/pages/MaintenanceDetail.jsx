@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -8,8 +8,10 @@ import {
 } from '../components/UI';
 import ResourcePicker from '../components/ResourcePicker';
 import ReceivePaymentModal from '../components/ReceivePaymentModal';
+import WorkLogs from '../components/WorkLogs';
+import { WORK_LOG_VIEW_ROLES } from '../services/workLogService';
 import { pmOwnerOptions } from '../utils/pmOwners';
-import { ArrowLeft, Edit2, Trash2, CalendarClock, CheckCheck, FileText, Wrench } from 'lucide-react';
+import { ArrowLeft, Edit2, Trash2, CalendarClock, CheckCheck, FileText, Wrench, Timer } from 'lucide-react';
 import clientServiceApi from '../services/clientServiceApi';
 import { resolveCycle, toISO } from '../utils/billingCycle';
 
@@ -17,6 +19,7 @@ const TABS = [
   { key: 'overview', label: 'Overview', icon: Wrench },
   { key: 'schedule', label: 'Billing & Payments', icon: CalendarClock },
   { key: 'notes',    label: 'Notes', icon: FileText },
+  { key: 'worklog',  label: 'Work-Log', icon: Timer },
 ];
 
 const CONTRACT_TYPES  = ['Development Maintenance','SEO','PPC Management','Social Media','Hosting & Support','Content Marketing','UI/UX Retainer','AI/ML Maintenance','Other'];
@@ -71,13 +74,14 @@ const ordinal = (n) => { n = parseInt(n); if (n % 10 === 1 && n !== 11) return '
 export default function MaintenanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { clientServices, setClientServices, clients, users, currencies, activeCurrency, canManage, canViewFinance, fmtPayment, billingCycle } = useApp();
+  const { clientServices, setClientServices, clients, users, currencies, activeCurrency, canManage, canViewFinance, fmtPayment, billingCycle, user } = useApp();
 
   const [svc, setSvc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState(() => TABS.some(t => t.key === searchParams.get('tab')) ? searchParams.get('tab') : 'overview');   // e.g. ?tab=schedule from the Payments page
+  const [workLogRequest, setWorkLogRequest] = useState(0);   // every click on the Work-Log button opens its popup (resources only)
   const [receiving, setReceiving] = useState(null);        // bill shown in the "Mark as Received" popup
   const [receiveBusy, setReceiveBusy] = useState(false);
   const [receiveErr, setReceiveErr] = useState('');
@@ -160,12 +164,23 @@ export default function MaintenanceDetail() {
     finally { setReceiveBusy(false); }
   };
 
+  // One request only (a second click on Confirm got 404 and showed a false error).
+  const deletingRef = useRef(false);
   const handleDelete = async () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     try {
       await clientServiceApi.delete(svc.id);
-      setClientServices(prev => prev.filter(c => c.id !== svc.id));
-      navigate('/maintenance');
-    } catch { alert('Failed to delete contract.'); setConfirmDel(false); }
+    } catch (err) {
+      if (err.response?.status !== 404) {   // 404 = already deleted
+        alert(err.response?.data?.message || 'Failed to delete contract.');
+        deletingRef.current = false;
+        setConfirmDel(false);
+        return;
+      }
+    }
+    setClientServices(prev => prev.filter(c => c.id !== svc.id));
+    navigate('/maintenance');
   };
 
   if (loading) return <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:300, color:'var(--text-muted)', fontSize:14 }}>Loading contract…</div>;
@@ -192,6 +207,8 @@ export default function MaintenanceDetail() {
   const unpaidBills = showBills ? svc.payments.filter(p => p.status !== 'received') : [];
   const receivedBills = showBills ? svc.payments.filter(p => p.status === 'received').sort((a, b) => b.receivedDate.localeCompare(a.receivedDate)) : [];
   const nextReport = upcomingReportDates(svc.reportingDay, 1)[0];
+  // Work-Log: resources of this project add their time; managers see it (the API decides whose entries)
+  const canWorkLog = WORK_LOG_VIEW_ROLES.includes(user?.role) || (svc.resourceIds || []).map(String).includes(String(user?.id));
   const daysTo = (d) => { const n = daysBetween(today, d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; };
 
   return (
@@ -253,8 +270,8 @@ export default function MaintenanceDetail() {
 
       {/* Tabs */}
       <div style={{ display:'flex', gap:2, background:'var(--bg-card)', border:'1px solid var(--border)', borderRadius:10, padding:4, marginBottom:20, width:'fit-content' }}>
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setTab(key)} style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', borderRadius:7, border:'none', cursor:'pointer', background:tab===key?'#1B2E6B':'transparent', color:tab===key?'#fff':'var(--text-muted)', fontSize:13, fontWeight:tab===key?700:400, fontFamily:'var(--font-body)' }}>
+        {TABS.filter(t => t.key !== 'worklog' || canWorkLog).map(({ key, label, icon: Icon }) => (
+          <button key={key} onClick={() => { setTab(key); if (key === 'worklog') setWorkLogRequest(n => n + 1); }} style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', borderRadius:7, border:'none', cursor:'pointer', background:tab===key?'#1B2E6B':'transparent', color:tab===key?'#fff':'var(--text-muted)', fontSize:13, fontWeight:tab===key?700:400, fontFamily:'var(--font-body)' }}>
             <Icon size={13}/>{label}
           </button>
         ))}
@@ -382,6 +399,11 @@ export default function MaintenanceDetail() {
           <SectionTitle>Scope / Notes</SectionTitle>
           {svc.notes ? <p style={{ fontSize:14, color:'var(--text-dim)', lineHeight:1.8, whiteSpace:'pre-wrap' }}>{svc.notes}</p> : <EmptyState icon="📝" message="No notes added yet."/>}
         </Card>
+      )}
+
+      {/* WORK-LOG */}
+      {tab === 'worklog' && canWorkLog && (
+        <WorkLogs kind="contract" ownerId={svc.id} ownerName={svc.name} addRequest={workLogRequest} currentUserId={user?.id}/>
       )}
 
       {/* Edit modal */}

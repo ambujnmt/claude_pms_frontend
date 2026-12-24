@@ -12,10 +12,12 @@ import ReceivePaymentModal from '../components/ReceivePaymentModal';
 import ProjectDocuments from '../components/ProjectDocuments';
 import ProjectFollowUps from '../components/ProjectFollowUps';
 import { FOLLOW_UP_ROLES } from '../services/followUpService';
+import WorkLogs from '../components/WorkLogs';
+import { WORK_LOG_VIEW_ROLES } from '../services/workLogService';
 import {
   ArrowLeft, Edit2, AlertCircle, Trophy,
   CreditCard, Milestone, Calendar, Target,
-  Plus, Trash2, CheckCheck, Paperclip, Lock, MessageSquare,
+  Plus, Trash2, CheckCheck, Paperclip, Lock, MessageSquare, Timer,
 } from 'lucide-react';
 import projectService from '../services/projectService';
 
@@ -27,6 +29,7 @@ const TABS = [
   { key:'achievements',  label:'Wins',         icon:Trophy },
   { key:'documents',     label:'Documents',    icon:Paperclip },
   { key:'followups',     label:'Follow-up',    icon:MessageSquare },
+  { key:'worklog',       label:'Work-Log',     icon:Timer },
 ];
 
 const MILESTONE_STATUSES = ['upcoming','in-progress','completed','on-hold','overdue'];
@@ -64,6 +67,7 @@ export default function ProjectDetail() {
   const [tab, setTab]         = useState(() => TABS.some(t => t.key === searchParams.get('tab')) ? searchParams.get('tab') : 'overview');   // e.g. /projects/5?tab=payments from the Payments page
 
   const [followUpRequest, setFollowUpRequest] = useState(0);   // every click on the Follow-up button opens its popup
+  const [workLogRequest, setWorkLogRequest]   = useState(0);   // same for the Work-Log button (resources only)
 
   const [showEdit, setShowEdit]     = useState(false);
   const [editForm, setEditForm]     = useState({});
@@ -357,7 +361,9 @@ export default function ProjectDetail() {
   const fmt = (v) => fmtFor(project, v);
   const projectCurrency = project.currency || currencies.find(c => String(c.id) === String(project.currencyId)) || activeCurrency;
   const canFollowUp = FOLLOW_UP_ROLES.includes(user?.role);
-  const visibleTabs = TABS.filter(t => (t.key !== 'payments' || canViewFinance) && (t.key !== 'followups' || canFollowUp));
+  // Work-Log: resources of this project add their time; managers see it (the API decides whose entries)
+  const canWorkLog = WORK_LOG_VIEW_ROLES.includes(user?.role) || (project.resourceIds || []).map(String).includes(String(user?.id));
+  const visibleTabs = TABS.filter(t => (t.key !== 'payments' || canViewFinance) && (t.key !== 'followups' || canFollowUp) && (t.key !== 'worklog' || canWorkLog));
 
   const tabBadge = (key) => key === 'blockers' && openBlockers.length > 0 ? openBlockers.length : null;
 
@@ -415,18 +421,24 @@ export default function ProjectDetail() {
             <span style={{ fontSize:13, fontWeight:600, color:'var(--text)' }}>Overall Completion</span>
             <span style={{ fontSize:16, fontWeight:800, color:project.color||'#2E6DB4' }}>{completionVal}%</span>
           </div>
-          <input type="range" min={0} max={100} value={completionVal}
-            onChange={e => setCompletionVal(parseInt(e.target.value))}
-            style={{ width:'100%', accentColor:project.color||'#2E6DB4', cursor:'pointer' }}
-          />
+          {canEdit ? (
+            <input type="range" min={0} max={100} value={completionVal}
+              onChange={e => setCompletionVal(parseInt(e.target.value))}
+              style={{ width:'100%', accentColor:project.color||'#2E6DB4', cursor:'pointer' }}
+            />
+          ) : (
+            <ProgressBar value={completionVal} color={project.color||'#2E6DB4'} height={8}/>
+          )}
         </div>
-        <Btn
-          variant={completionVal === (project.completion||0) ? 'ghost' : 'primary'}
-          onClick={handleSaveCompletion}
-          disabled={savingCompletion || completionVal === (project.completion||0)}
-        >
-          {savingCompletion ? 'Saving…' : 'Update'}
-        </Btn>
+        {canEdit && (
+          <Btn
+            variant={completionVal === (project.completion||0) ? 'ghost' : 'primary'}
+            onClick={handleSaveCompletion}
+            disabled={savingCompletion || completionVal === (project.completion||0)}
+          >
+            {savingCompletion ? 'Saving…' : 'Update'}
+          </Btn>
+        )}
       </Card>
 
       {/* ── Tabs ──────────────────────────────────────── */}
@@ -434,7 +446,7 @@ export default function ProjectDetail() {
         {visibleTabs.map(({ key, label, icon:Icon }) => {
           const badge = tabBadge(key);
           return (
-            <button key={key} onClick={() => { setTab(key); if (key === 'followups') setFollowUpRequest(n => n + 1); }} style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', borderRadius:7, border:'none', cursor:'pointer', background:tab===key?'#1B2E6B':'transparent', color:tab===key?'#fff':'var(--text-muted)', fontSize:13, fontWeight:tab===key?700:400, transition:'all 0.13s', fontFamily:'var(--font-body)', position:'relative' }}>
+            <button key={key} onClick={() => { setTab(key); if (key === 'followups') setFollowUpRequest(n => n + 1); if (key === 'worklog') setWorkLogRequest(n => n + 1); }} style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', borderRadius:7, border:'none', cursor:'pointer', background:tab===key?'#1B2E6B':'transparent', color:tab===key?'#fff':'var(--text-muted)', fontSize:13, fontWeight:tab===key?700:400, transition:'all 0.13s', fontFamily:'var(--font-body)', position:'relative' }}>
               <Icon size={13}/>{label}
               {badge > 0 && <span style={{ marginLeft:2, background:'var(--danger)', color:'#fff', borderRadius:10, fontSize:10, fontWeight:700, padding:'1px 5px' }}>{badge}</span>}
             </button>
@@ -682,6 +694,11 @@ export default function ProjectDetail() {
       {/* ══ FOLLOW-UP TAB ═══════════════════════════════ */}
       {tab === 'followups' && canFollowUp && (
         <ProjectFollowUps projectId={project.id} addRequest={followUpRequest} onLastChange={last => updateLocal({ lastFollowUp: last })}/>
+      )}
+
+      {/* ══ WORK-LOG TAB ════════════════════════════════ */}
+      {tab === 'worklog' && canWorkLog && (
+        <WorkLogs kind="project" ownerId={project.id} ownerName={project.name} addRequest={workLogRequest} currentUserId={user?.id}/>
       )}
 
       {/* ══ ACHIEVEMENTS TAB ════════════════════════════ */}

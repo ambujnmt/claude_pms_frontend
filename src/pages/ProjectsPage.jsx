@@ -1,5 +1,5 @@
 import { pmOwnerOptions } from '../utils/pmOwners';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { isSeoCategory, projectTypeOf } from '../utils/projectTypes';
@@ -71,11 +71,21 @@ export default function ProjectsPage() {
     } finally { setEditSaving(false); }
   };
 
+  // One request only: a second click on Confirm used to send a second DELETE, which got 404
+  // after the first one had already removed the project, and showed a false error.
+  const deletingRef = useRef(false);
   const handleDelete = async () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    const id = confirmDel;
     try {
-      await projectService.delete(confirmDel);
-      setProjects(prev => prev.filter(p => p.id!==confirmDel));
-    } catch { alert('Failed to delete project.'); }
+      await projectService.delete(id);
+      setProjects(prev => prev.filter(p => p.id!==id));
+    } catch (err) {
+      if (err.response?.status === 404) setProjects(prev => prev.filter(p => p.id!==id));   // already deleted
+      else alert(err.response?.data?.message || 'Failed to delete project.');
+    }
+    deletingRef.current = false;
     setConfirmDel(null);
   };
 

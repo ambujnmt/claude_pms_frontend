@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Card, PageHeader, Table, TR, TD, Badge, StatusBadge, ActionMenu, Modal, Field, inputStyle, Btn, ConfirmModal, formatDate, EmptyState, formatAmount, calcRenewalDate } from '../components/UI';
@@ -121,13 +121,19 @@ export default function MaintenancePage() {
     }
   };
 
+  // One request only (a second click on Confirm got 404 and showed a false error).
+  const deletingRef = useRef(false);
   const handleDelete = async (id) => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     try {
       await clientServiceApi.delete(id);
       setClientServices(prev => prev.filter(cs => cs.id !== id));
-    } catch {
-      alert('Failed to delete contract.');
+    } catch (err) {
+      if (err.response?.status === 404) setClientServices(prev => prev.filter(cs => cs.id !== id));   // already deleted
+      else alert(err.response?.data?.message || 'Failed to delete contract.');
     }
+    deletingRef.current = false;
     setConfirmDel(null);
   };
 
