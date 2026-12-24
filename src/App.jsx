@@ -22,6 +22,7 @@ import { BillingCycleSettings } from './pages/SettingsPage';
 import DomainsPage         from './pages/DomainsPage';
 import ProfilePage         from './pages/ProfilePage';
 import PaymentsPage        from './pages/PaymentsPage';
+import MyWorkLogPage       from './pages/MyWorkLogPage';
 
 /* Pages execution roles (developer, designer, ...) must never reach, even by typing the URL */
 function ManagersOnly({ children }) {
@@ -65,6 +66,7 @@ export default function App() {
               <Route path="clients/:id"      element={<ClientsGuard><ClientDetail /></ClientsGuard>} />
               <Route path="tickets"          element={<TicketsPage />} />
               <Route path="profile"          element={<ProfilePage />} />
+              <Route path="my-work-log"      element={<MyWorkLogPage />} />
               <Route path="domains" element={<ManagersOnly><DomainsPage /></ManagersOnly>} />
               <Route path="projects"         element={<ProjectsPage />} />
               <Route path="projects/:id"     element={<ProjectDetail />} />

@@ -10,6 +10,7 @@ import {
 import { projectTypeOf } from '../utils/projectTypes';
 import { fmtCycleDate } from '../utils/billingCycle';
 import { useCyclePayments } from '../utils/cyclePayments';
+import MyWorkLogBox from '../components/MyWorkLogBox';
 
 const NAVY = '#1B2E6B';
 const BLUE = '#2E6DB4';
@@ -63,7 +64,7 @@ export default function Dashboard() {
      (before the 15th we are still in the cycle that began on the 15th of last month).
      A cycle covers  start <= date < next start,  so a payment dated on the 15th belongs to the new cycle.
      Every amount on this card is in USD: each payment stores its USD value, converted at the live rate on the day the payment was added.
-     Digital project bills (Billing & Reports tab) are included too; unpaid ones use today's live rate. */
+     Digital project bills (Billing & Payments tab) are included too; unpaid ones use today's live rate. */
   /* Cycle = saved in Settings (Super Admin), else automatic 15th-15th.
      The split into Received / Pending / Overdue lives in utils/cyclePayments.js and is shared with
      the Payments page (/payments), so the numbers here and there always match. */
@@ -115,6 +116,9 @@ export default function Dashboard() {
   return (
     <div className="fade-in">
       <PageHeader sub="Overview of all projects, clients, and delivery health" />
+
+      {/* resources only: today's logged time + link to My Work-Log */}
+      {!canManage && <MyWorkLogBox/>}
 
       {/* ── KPI cards (clickable). Active Projects shows Web · Mobile · Digital ── */}
       <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:12, marginBottom:20 }}>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, Btn, Modal, Field, inputStyle, ConfirmModal, EmptyState, Avatar, formatDate } from './UI';
+import { Card, Btn, Modal, Field, inputStyle, ConfirmModal, EmptyState, Avatar, Badge, formatDate } from './UI';
 import { Plus, Lock, Download, Clock } from 'lucide-react';
-import workLogService, { fmtMinutes } from '../services/workLogService';
+import workLogService, { fmtMinutes, WORK_STATUSES, workStatus } from '../services/workLogService';
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -65,9 +65,9 @@ export default function WorkLogs({ kind, ownerId, ownerName, addRequest, current
   const seesOthers = meta && meta.scope !== 'own' && meta.scope !== 'none';
   const locked = (l) => new Date(l.editableUntil) <= new Date();
 
-  const openAdd = () => { setFormErr({}); setForm({ task: '', hours: 1, mins: 0, date: today }); };
+  const openAdd = () => { setFormErr({}); setForm({ task: '', hours: 1, mins: 0, status: 'in_progress', date: today }); };
   useEffect(() => { if (addRequest > 0 && canLog) openAdd(); }, [addRequest, canLog]);
-  const openEdit = (l) => { setFormErr({}); setForm({ id: l.id, task: l.task, hours: Math.floor(l.minutes / 60), mins: l.minutes % 60, date: l.date }); };
+  const openEdit = (l) => { setFormErr({}); setForm({ id: l.id, task: l.task, hours: Math.floor(l.minutes / 60), mins: l.minutes % 60, status: l.status || 'in_progress', date: l.date }); };
   const set = (k, v) => { setForm(f => ({ ...f, [k]: v })); setFormErr(e => ({ ...e, [k]: undefined, time: k === 'hours' || k === 'mins' ? undefined : e.time, api: undefined })); };
 
   const save = async () => {
@@ -82,7 +82,7 @@ export default function WorkLogs({ kind, ownerId, ownerName, addRequest, current
     if (Object.keys(e).length) return;
     setSaving(true);
     try {
-      const data = { task: form.task, minutes, date: form.date };
+      const data = { task: form.task, minutes, status: form.status, date: form.date };
       const saved = form.id ? await workLogService.update(kind, ownerId, form.id, data) : await workLogService.add(kind, ownerId, data);
       setLogs(prev => sortLogs([...prev.filter(l => l.id !== saved.id), saved]));
       setForm(null);
@@ -123,9 +123,9 @@ export default function WorkLogs({ kind, ownerId, ownerName, addRequest, current
 
   const exportCsv = () => {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [['Date', 'Resource', 'Task', 'Hours', 'Time'].join(','),
-      ...shown.map(l => [l.date, q(l.userName), q(l.task), (l.minutes / 60).toFixed(2), fmtMinutes(l.minutes)].join(',')),
-      ['', '', 'Total', (sum(shown) / 60).toFixed(2), fmtMinutes(sum(shown))].join(',')];
+    const lines = [['Date', 'Resource', 'Task', 'Status', 'Hours', 'Time'].join(','),
+      ...shown.map(l => [l.date, q(l.userName), q(l.task), q(workStatus(l.status)?.label), (l.minutes / 60).toFixed(2), fmtMinutes(l.minutes)].join(',')),
+      ['', '', 'Total', '', (sum(shown) / 60).toFixed(2), fmtMinutes(sum(shown))].join(',')];
     const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url; a.download = `work-log-${(ownerName || 'project').replace(/[^\w-]+/g, '-').toLowerCase()}-${period}.csv`;
@@ -212,6 +212,7 @@ export default function WorkLogs({ kind, ownerId, ownerName, addRequest, current
                           : <><span>·</span>Can be changed until {timeOf(l.editableUntil)}</>)}
                       </div>
                     </div>
+                    {workStatus(l.status) && <div style={{ paddingTop: 2 }}><Badge label={workStatus(l.status).label} color={workStatus(l.status).color}/></div>}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 14, fontWeight: 800, color: '#1B2E6B', whiteSpace: 'nowrap', paddingTop: 2 }}><Clock size={13} color="#2E6DB4"/>{fmtMinutes(l.minutes)}</div>
                     {(l.canEdit && !locked(l) || l.canDelete && (String(l.userId) !== String(currentUserId) || !locked(l))) && (
                       <div style={{ display: 'flex', gap: 4 }}>
@@ -242,6 +243,17 @@ export default function WorkLogs({ kind, ownerId, ownerName, addRequest, current
             <Field label="Task" required error={formErr.task}>
               <textarea value={form.task} onChange={e => set('task', e.target.value)} rows={3} maxLength={500} autoFocus
                 placeholder="What did you work on?" style={{ ...inputStyle(formErr.task), resize: 'vertical' }}/>
+            </Field>
+            <Field label="Status" required>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {WORK_STATUSES.map(st => (
+                  <button key={st.key} type="button" onClick={() => set('status', st.key)}
+                    style={{ flex: 1, padding: '7px 0', borderRadius: 7, cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-body)',
+                      border: `1.5px solid ${form.status === st.key ? st.color : 'var(--border)'}`, background: form.status === st.key ? `${st.color}15` : 'var(--bg-card)', color: form.status === st.key ? st.color : 'var(--text-muted)' }}>
+                    {st.label}
+                  </button>
+                ))}
+              </div>
             </Field>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <Field label="Time Spent" required error={formErr.time}>

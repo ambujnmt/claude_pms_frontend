@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar } from './UI';
 import { useApp } from '../context/AppContext';
-import { LayoutDashboard, Users, FolderKanban, Milestone, BarChart2, Tag, Server, Layers, Wrench, DollarSign, UserCog, ChevronLeft, ChevronRight, ChevronDown, Code2, LifeBuoy, Globe, Smartphone, Settings, CalendarRange } from 'lucide-react';
+import { LayoutDashboard, Users, FolderKanban, Milestone, BarChart2, Tag, Server, Layers, Wrench, DollarSign, UserCog, ChevronLeft, ChevronRight, ChevronDown, Code2, LifeBuoy, Globe, Smartphone, Settings, CalendarRange, Timer } from 'lucide-react';
 
 // managerOnly: hidden from execution roles (developer, designer, ...)
 // clientsOnly: only roles that may view the client directory
@@ -16,6 +16,7 @@ const NAV = [
       { to: '/projects?type=mobile', icon: Smartphone, label: 'Mobile',  match: (p, q) => p.startsWith('/projects') && q.get('type') === 'mobile' },
       { to: '/maintenance',          icon: Wrench,     label: 'Digital', match: (p) => p.startsWith('/maintenance') },
   ]},
+  { to: '/my-work-log', icon: Timer,           label: 'My Work-Log', resourceOnly: true },   // resources (developers, designers...) only
   { to: '/milestones',  icon: Milestone,       label: 'Milestones', managerOnly: true },   // hidden from resources (developers, designers...) for now
   { to: '/tickets',     icon: LifeBuoy,        label: 'Tickets' },
   { to: '/team',        icon: UserCog,         label: 'Team', managerOnly: true },
@@ -69,7 +70,7 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav style={{ flex:1, padding:'12px 10px', display:'flex', flexDirection:'column', gap:3, overflowY:'auto' }}>
-        {NAV.filter(n => (canManage || !n.managerOnly) && (canViewClients || !n.clientsOnly) && (user?.role === 'super_admin' || !n.superAdminOnly)).map((item) => {
+        {NAV.filter(n => (canManage || !n.managerOnly) && (!canManage || !n.resourceOnly) && (canViewClients || !n.clientsOnly) && (user?.role === 'super_admin' || !n.superAdminOnly)).map((item) => {
           const { icon:Icon, label } = item;
 
           /* ── Submenu parent (Projects) ── */

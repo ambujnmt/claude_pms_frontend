@@ -20,6 +20,7 @@ const TITLES = {
   '/domains':      'Domains',
   '/currencies':   'Currencies',
   '/payments':     'Payments',
+  '/my-work-log':  'My Work-Log',
   '/settings/billing-cycle':  'Billing Cycle',
 };
 
