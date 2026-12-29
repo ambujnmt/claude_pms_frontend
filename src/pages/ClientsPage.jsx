@@ -80,7 +80,7 @@ export default function ClientsPage() {
     try {
       await clientService.delete(confirmDel);
       setClients(prev => prev.filter(c => c.id !== confirmDel));
-    } catch { alert('Failed to delete client.'); }
+    } catch (err) { alert(err.response?.data?.message || 'Failed to delete client.'); }
     setConfirmDel(null);
   };
 
@@ -152,7 +152,8 @@ export default function ClientsPage() {
                   {canViewFinance && stats.monthly && <Chip label={`${stats.monthly}/mo`} color="var(--success)"/>}
                 </div>
 
-                {canEdit && (
+                {/* client.canEdit (from the API): Super Admin / Management all clients, BD only the clients they added */}
+                {canEdit && client.canEdit && (
                   <div style={{ display:'flex', gap:6 }} onClick={e => e.stopPropagation()}>
                     <button onClick={e => openEdit(e, client)} style={{ flex:1, padding:'5px 0', fontSize:12, borderRadius:6, border:'1px solid var(--border)', background:'var(--bg-elevated)', color:'#2E6DB4', fontWeight:600, cursor:'pointer' }}>Edit</button>
                     {canEditClients && <button onClick={e => { e.stopPropagation(); setConfirmDel(client.id); }} style={{ flex:1, padding:'5px 0', fontSize:12, borderRadius:6, border:'1px solid #9B1C1C28', background:'var(--danger-dim)', color:'var(--danger)', fontWeight:600, cursor:'pointer' }}>Delete</button>}

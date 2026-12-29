@@ -162,7 +162,7 @@ export default function ClientDetail() {
             </div>
           </div>
         </div>
-        {canEditClients && (
+        {canEditClients && client.canEdit && (
           <Btn icon={<Edit2 size={13}/>} onClick={openEditClient}>Edit Client</Btn>
         )}
       </div>
