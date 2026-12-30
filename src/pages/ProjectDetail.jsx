@@ -17,8 +17,7 @@ import { WORK_LOG_VIEW_ROLES } from '../services/workLogService';
 import {
   ArrowLeft, Edit2, AlertCircle, Trophy,
   CreditCard, Milestone, Calendar, Target,
-  Plus, Trash2, CheckCheck, Paperclip, Lock, MessageSquare, Timer,
-} from 'lucide-react';
+  Plus, Trash2, CheckCheck, Paperclip, Lock, MessageSquare, Timer, HandCoins } from 'lucide-react';
 import projectService from '../services/projectService';
 
 const TABS = [
@@ -610,8 +609,10 @@ export default function ProjectDetail() {
                     <StatusBadge status={pay.status}/>
                     {canManage && pay.status !== 'received' && (
                       <button onClick={() => setConfirmReceivePayment(pay.id)} title="Mark as received (today's date is saved automatically)"
-                        style={{ display:'flex', alignItems:'center', gap:4, padding:'4px 10px', borderRadius:5, border:'1px solid var(--success)', background:'#EDF7F2', color:'var(--success)', fontSize:12, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
-                        <CheckCheck size={12}/> Mark Received
+                        style={{ display:'flex', alignItems:'center', gap:5, padding:'4px 10px', borderRadius:5, border:'1px solid #2E6DB4', background:'#fff', color:'#2E6DB4', fontSize:12, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap', transition:'all 0.14s' }}
+                            onMouseEnter={e => { e.currentTarget.style.background='#2E6DB4'; e.currentTarget.style.color='#fff'; }}
+                            onMouseLeave={e => { e.currentTarget.style.background='#fff'; e.currentTarget.style.color='#2E6DB4'; }}>
+                        <HandCoins size={13}/> Mark Received
                       </button>
                     )}
                     {canManage && <ActionMenu
