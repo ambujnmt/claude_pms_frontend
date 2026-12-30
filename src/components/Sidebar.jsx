@@ -2,19 +2,21 @@ import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar } from './UI';
 import { useApp } from '../context/AppContext';
+import { projectTypeOf } from '../utils/projectTypes';
 import { LayoutDashboard, Users, FolderKanban, Milestone, BarChart2, Tag, Server, Layers, Wrench, DollarSign, UserCog, ChevronLeft, ChevronRight, ChevronDown, Code2, LifeBuoy, Globe, Smartphone, Settings, CalendarRange, Timer } from 'lucide-react';
 
 // managerOnly: hidden from execution roles (developer, designer, ...)
 // clientsOnly: only roles that may view the client directory
 // children:    renders a collapsible submenu
 // superAdminOnly: only the Super Admin sees it
+// count:       number shown next to a submenu item (same lists as the pages, so a BD or a resource sees only their own projects)
 const NAV = [
   { to: '/',            icon: LayoutDashboard, label: 'Dashboard',   exact: true },
   { to: '/clients',     icon: Users,           label: 'Clients', clientsOnly: true },
   { key: 'projects',    icon: FolderKanban,    label: 'Projects', children: [
-      { to: '/projects?type=web',    icon: Globe,      label: 'Web',     match: (p, q) => p.startsWith('/projects') && q.get('type') === 'web' },
-      { to: '/projects?type=mobile', icon: Smartphone, label: 'Mobile',  match: (p, q) => p.startsWith('/projects') && q.get('type') === 'mobile' },
-      { to: '/maintenance',          icon: Wrench,     label: 'Digital', match: (p) => p.startsWith('/maintenance') },
+      { to: '/projects?type=web',    icon: Globe,      label: 'Web',     count: (d) => d.projects.filter(p => projectTypeOf(p.category) === 'web').length,    match: (p, q) => p.startsWith('/projects') && q.get('type') === 'web' },
+      { to: '/projects?type=mobile', icon: Smartphone, label: 'Mobile',  count: (d) => d.projects.filter(p => projectTypeOf(p.category) === 'mobile').length, match: (p, q) => p.startsWith('/projects') && q.get('type') === 'mobile' },
+      { to: '/maintenance',          icon: Wrench,     label: 'Digital', count: (d) => d.clientServices.length, match: (p) => p.startsWith('/maintenance') },
   ]},
   { to: '/my-work-log', icon: Timer,           label: 'My Work-Log', resourceOnly: true },   // resources (developers, designers...) only
   { to: '/milestones',  icon: Milestone,       label: 'Milestones', managerOnly: true },   // hidden from resources (developers, designers...) for now
@@ -32,7 +34,8 @@ const NAV = [
 ];
 
 export default function Sidebar() {
-  const { sidebarOpen, setSidebarOpen, user, canManage, canViewClients, activeCurrency } = useApp();
+  const { sidebarOpen, setSidebarOpen, user, canManage, canViewClients, activeCurrency, projects, clientServices, dataLoading } = useApp();
+  const lists = { projects: projects || [], clientServices: clientServices || [] };
   const loc = useLocation();
   const navigate = useNavigate();
   const [openGroups, setOpenGroups] = useState({ projects: true, settings: false });
@@ -95,7 +98,7 @@ export default function Sidebar() {
                 </div>
                 {open && (
                   <div style={{ marginLeft:20, paddingLeft:8, borderLeft:'1px solid rgba(255,255,255,0.18)', marginTop:3, display:'flex', flexDirection:'column', gap:2 }}>
-                    {item.children.map(({ to, icon:CIcon, label:cLabel, match }) => {
+                    {item.children.map(({ to, icon:CIcon, label:cLabel, match, count }) => {
                       const active = match(loc.pathname, new URLSearchParams(loc.search));
                       return (
                         <NavLink key={to} to={to} style={{ textDecoration:'none' }}>
@@ -104,7 +107,8 @@ export default function Sidebar() {
                             onMouseLeave={e => { if (!active) { e.currentTarget.style.background='transparent'; e.currentTarget.style.color=TEXT_INACTIVE; }}}
                           >
                             <CIcon size={15} strokeWidth={active?2.2:1.8} style={{ flexShrink:0 }}/>
-                            {cLabel}
+                            <span style={{ flex:1 }}>{cLabel}</span>
+                            {count && !dataLoading && <span style={{ fontSize:11, fontWeight:700, minWidth:20, textAlign:'center', padding:'1px 7px', borderRadius:10, background:active?'rgba(255,255,255,0.22)':'rgba(255,255,255,0.12)', color:'#fff' }}>{count(lists)}</span>}
                           </div>
                         </NavLink>
                       );
