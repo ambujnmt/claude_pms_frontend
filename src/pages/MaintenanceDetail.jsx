@@ -91,6 +91,9 @@ export default function MaintenanceDetail() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const [confirmDel, setConfirmDel] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState(null);   // status waiting for the user's OK
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusNote, setStatusNote] = useState(null);         // { ok, text } shown next to the buttons
 
   const numId = parseInt(id) || id;
   const canEdit = canManage;
@@ -146,12 +149,26 @@ export default function MaintenanceDetail() {
     finally { setSaving(false); }
   };
 
+  /* What each status change means, shown in the confirmation popup */
+  const STATUS_CHANGE = {
+    active:    'Make this contract Active again? Bills and report reminder emails start again. Unpaid bills of the past months will show as unpaid again.',
+    paused:    'Pause this contract? While it is paused, no bills are due and no report reminder emails are sent. You can make it Active again at any time.',
+    cancelled: 'Cancel this contract? No bills will be due and no report reminder emails will be sent. Received payments stay saved. You can make it Active again later if needed.',
+  };
+  const STATUS_LABEL = { active: 'Active', paused: 'Paused', cancelled: 'Cancelled' };
+
   const quickStatus = async (status) => {
+    setConfirmStatus(null);
+    setStatusBusy(true); setStatusNote(null);
     try {
       applyUpdate(await clientServiceApi.update(svc.id, {
         ...svc, status, clientId: svc.clientId, bdOwner: svc.bdOwner, pmOwner: svc.pmOwner, resources: svc.resourceIds || [],
       }));
-    } catch { alert('Failed to update status.'); }
+      setStatusNote({ ok: true, text: `Status changed to ${STATUS_LABEL[status]}.` });
+      setTimeout(() => setStatusNote(n => (n?.ok ? null : n)), 4000);
+    } catch (err) {
+      setStatusNote({ ok: false, text: err.response?.data?.message || 'Failed to change the status. Please try again.' });
+    } finally { setStatusBusy(false); }
   };
 
   /* Same popup and rule as project payments: "today" or "due_date" becomes the received date */
@@ -262,9 +279,11 @@ export default function MaintenanceDetail() {
           <span style={{ fontSize:13, fontWeight:600 }}>Contract status</span>
           <div style={{ display:'flex', gap:6 }}>
             {['active','paused','cancelled'].map(s => (
-              <Btn key={s} size="sm" variant={svc.status === s ? 'primary' : 'ghost'} onClick={() => svc.status !== s && quickStatus(s)} style={{ textTransform:'capitalize' }}>{s}</Btn>
+              <Btn key={s} size="sm" variant={svc.status === s ? 'primary' : 'ghost'} disabled={statusBusy} onClick={() => svc.status !== s && setConfirmStatus(s)} style={{ textTransform:'capitalize' }}>{s}</Btn>
             ))}
           </div>
+          {statusBusy && <span style={{ fontSize:12, color:'var(--text-muted)' }}>Saving…</span>}
+          {statusNote && <span style={{ fontSize:12, fontWeight:600, color: statusNote.ok ? 'var(--success)' : 'var(--danger)' }}>{statusNote.text}</span>}
         </Card>
       )}
 
@@ -488,6 +507,7 @@ export default function MaintenanceDetail() {
           onChoose={handleReceive} onCancel={() => setReceiving(null)}/>
       )}
 
+      {confirmStatus && <ConfirmModal message={STATUS_CHANGE[confirmStatus]} danger={confirmStatus !== 'active'} onConfirm={() => quickStatus(confirmStatus)} onCancel={() => setConfirmStatus(null)}/>}
       {confirmDel && <ConfirmModal message="Delete this maintenance contract?" onConfirm={handleDelete} onCancel={() => setConfirmDel(false)}/>}
     </div>
   );
