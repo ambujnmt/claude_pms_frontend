@@ -156,6 +156,7 @@ export default function MaintenanceDetail() {
     cancelled: 'Cancel this contract? No bills will be due and no report reminder emails will be sent. Received payments stay saved. You can make it Active again later if needed.',
   };
   const STATUS_LABEL = { active: 'Active', paused: 'Paused', cancelled: 'Cancelled' };
+  const stopped = svc && svc.status !== 'active' ? (STATUS_LABEL[svc.status] || svc.status) : null;
 
   const quickStatus = async (status) => {
     setConfirmStatus(null);
@@ -262,8 +263,10 @@ export default function MaintenanceDetail() {
         {[
           ...(canViewFinance ? [{ label:'Monthly Amount', value:formatAmount(svc.monthlyAmount, currency), color:'var(--success)' },
           { label:`Per ${svc.billingCycle === 'annual' ? 'year' : svc.billingCycle === 'quarterly' ? 'quarter' : 'month'} billed`, value:formatAmount(perCycle, currency), color:'#1B2E6B' }] : []),
+          // paused / cancelled contracts have no renewal or report coming, so the status is shown instead of a date
+          stopped ? { label:'Next Renewal', value: stopped, color:'var(--text-muted)' } :
           { label:'Next Renewal', value: renewalIn === null ? '—' : renewalIn < 0 ? `${-renewalIn}d overdue` : renewalIn === 0 ? 'Today' : `${renewalIn} days`, color: renewalIn !== null && renewalIn < 0 ? 'var(--danger)' : renewalIn !== null && renewalIn <= 7 ? 'var(--warning)' : '#2E6DB4' },
-          { label:'Next Report', value: nextReport ? formatDate(nextReport) : '—', color:'#4C3A9E' },
+          { label:'Next Report', value: stopped || (nextReport ? formatDate(nextReport) : '—'), color: stopped ? 'var(--text-muted)' : '#4C3A9E' },
           { label:'Months Active', value:activeMonths, color:'#1A6B3C' },
         ].map(k => (
           <Card key={k.label} style={{ padding:'12px 14px', borderTop:`3px solid ${k.color}` }}>
